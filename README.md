@@ -1,230 +1,176 @@
-# Brand Reputation Monitor Skill for Claude Code
+# 品牌声誉监控系统
 
-品牌声誉监控技能 - 自动监控品牌在搜索引擎中的负面信息
+自动监控品牌在百度搜索和微信搜一搜中的负面信息，支持定时自动执行。
 
-## 简介
+## 📁 文件结构
 
-这是一个为 Claude Code 创建的技能，用于自动监控品牌关键词在百度搜索和微信搜一搜中的负面信息。
+```
+~/brand-monitor-scripts/
+├── brand_reputation_monitor.py    # 主监控脚本
+├── manage.sh                       # 管理脚本
+├── com.brandmonitor.daily.plist    # 定时任务配置
+├── README.md                       # 本文档
+├── monitor.log                     # 运行日志
+└── monitor.error.log               # 错误日志
 
-## 功能特性
-
-- ✅ **百度搜索监控** - 自动搜索并分析前3页结果
-- ✅ **微信搜一搜监控** - 通过搜狗微信搜索分析公众号文章
-- ✅ **智能负面识别** - 61个负面词汇库，6个风险类别
-- ✅ **自动风险评估** - 高/中/低/无风险自动评级
-- ✅ **定时自动监控** - 支持每天定时执行（默认早上9点）
-- ✅ **结构化报告** - 生成详细的 Markdown 报告
-- ✅ **一键管理** - 简单的命令行管理工具
-
-## 适用场景
-
-- 品牌公关监控
-- 舆情预警
-- 危机管理
-- 竞品分析
-- 市场调研
-
-## 安装
-
-### 1. 安装技能
-
-将 `brand-reputation-monitor` 文件夹复制到你的 Claude 技能目录：
-
-```bash
-# macOS
-cp -r brand-reputation-monitor ~/.claude/skills/
-
-# Linux
-cp -r brand-reputation-monitor ~/.claude/skills/
+~/Desktop/品牌监控报告/
+└── 监控报告-YYYYMMDD/
+    └── 品牌监控报告-YYYYMMDD.md    # 监控报告
 ```
 
-### 2. 安装监控系统
+## 🚀 快速开始
 
-```bash
-# 复制监控脚本到用户目录
-cp -r scripts/* ~/brand-monitor-scripts/
-
-# 进入目录
-cd ~/brand-monitor-scripts
-
-# 安装定时任务（每天早上9点执行）
-./manage.sh install
-```
-
-### 3. 验证安装
+### 1. 手动运行监控
 
 ```bash
 cd ~/brand-monitor-scripts
-./manage.sh status
-```
-
-## 使用方法
-
-### 在 Claude Code 中使用
-
-直接对 Claude 说：
-
-- "监控盈米基金的负面信息"
-- "检查品牌声誉"
-- "查看监控状态"
-
-### 命令行使用
-
-```bash
-cd ~/brand-monitor-scripts
-
-# 立即执行监控
 ./manage.sh start
-
-# 安装定时任务
-./manage.sh install
-
-# 查看状态
-./manage.sh status
-
-# 查看日志
-./manage.sh logs
-
-# 禁用任务
-./manage.sh disable
-
-# 启用任务
-./manage.sh enable
-
-# 卸载任务
-./manage.sh uninstall
 ```
 
-## 自定义配置
+### 2. 安装定时任务（每天早上9点自动运行）
 
-### 修改监控关键词
+```bash
+cd ~/brand-monitor-scripts
+./manage.sh install
+```
 
-编辑 `~/brand-monitor-scripts/brand_reputation_monitor.py`：
+### 3. 查看定时任务状态
+
+```bash
+cd ~/brand-monitor-scripts
+./manage.sh status
+```
+
+## 📋 管理命令
+
+| 命令 | 说明 |
+|------|------|
+| `./manage.sh install` | 安装定时任务 |
+| `./manage.sh uninstall` | 卸载定时任务 |
+| `./manage.sh start` | 立即启动一次监控 |
+| `./manage.sh status` | 查看定时任务状态 |
+| `./manage.sh logs` | 查看运行日志 |
+| `./manage.sh enable` | 启用定时任务 |
+| `./manage.sh disable` | 禁用定时任务 |
+| `./manage.sh help` | 显示帮助信息 |
+
+## ⚙️ 自定义配置
+
+编辑 `brand_reputation_monitor.py` 中的配置：
 
 ```python
 # 监控关键词
-MONITORED_KEYWORDS = ["你的品牌1", "你的品牌2", "你的品牌3"]
+MONITORED_KEYWORDS = ["盈米基金", "盈米", "且慢"]
+
+# 报告保存目录
+REPORT_DIR = os.path.expanduser("~/Desktop/品牌监控报告")
 ```
 
-### 修改监控时间
+### 修改定时时间
 
-编辑 `~/brand-monitor-scripts/com.brandmonitor.daily.plist`：
+编辑 `manage.sh` 中的 `StartCalendarInterval` 部分：
 
 ```xml
 <key>StartCalendarInterval</key>
 <dict>
     <key>Hour</key>
-    <integer>9</integer>      <!-- 修改小时 (0-23) -->
+    <integer>9</integer>      <!-- 修改小时 -->
     <key>Minute</key>
-    <integer>0</integer>      <!-- 修改分钟 (0-59) -->
+    <integer>0</integer>      <!-- 修改分钟 -->
 </dict>
 ```
 
-修改后重新安装：
+修改后需要重新安装：
 ```bash
 ./manage.sh uninstall
 ./manage.sh install
 ```
 
-## 负面词汇库
+## 📊 监控内容
 
-系统包含 61 个负面关键词，分为 6 个类别：
+### 百度搜索
+- 搜索结果标题和摘要
+- 相关搜索词
+- 前3页（约30条）结果
 
-### 类别说明
+### 微信搜一搜
+- 公众号文章标题和摘要
+- 前2页（约20条）结果
+
+### 负面词汇分类
 
 | 类别 | 风险等级 | 关键词示例 |
 |------|----------|------------|
-| 高风险 | 高 | 骗局、诈骗、传销、跑路、倒闭、破产 |
-| 中风险 | 中 | 投诉、维权、曝光、违规、违法、监管 |
+| 高风险 | 高 | 骗局、诈骗、传销、跑路、倒闭 |
+| 中风险 | 中 | 投诉、维权、曝光、违规、违法 |
 | 质疑类 | 低 | 靠谱吗、可信吗、怎么样、避坑 |
 | 问题类 | 低 | 风险、警告、差评、后悔、被坑 |
-| 服务问题 | 低 | 服务差、不退款、客服差、拖延 |
-| 产品问题 | 低 | 亏损、暴跌、套牢、暴雷 |
 
-## 报告说明
+## 📈 报告说明
 
-### 报告位置
-
-```
-~/Desktop/品牌监控报告/
-└── 监控报告-YYYYMMDD/
-    └── 品牌监控报告-YYYYMMDD.md
-```
-
-### 报告内容
+监控报告包含以下内容：
 
 1. **负面信息概览** - 各品牌的风险等级和负面信息数量
-2. **百度搜索详细分析** - 负面搜索结果列表和相关搜索词
-3. **微信搜一搜详细分析** - 负面文章列表和公众号信息
+2. **百度搜索详细分析** - 负面搜索结果和相关搜索词
+3. **微信搜一搜详细分析** - 负面文章列表
 4. **总体风险评估** - 统计汇总和建议措施
 
-### 风险等级
+## 🔍 查看报告
 
-| 风险等级 | 判断标准 |
-|---------|---------|
-| 高风险 | 负面信息 ≥ 5 条或包含高风险词汇 |
-| 中风险 | 负面信息 2-4 条 |
-| 低风险 | 负面信息 1 条 |
-| 无风险 | 未发现负面信息 |
+报告保存在 `~/Desktop/品牌监控报告/监控报告-YYYYMMDD/` 目录下。
 
-## 依赖要求
+每次运行后会自动打开报告目录。
 
-- Python 3.x
-- requests 库 (`pip3 install requests`)
-- BeautifulSoup4 库 (`pip3 install beautifulsoup4`)
-- macOS LaunchAgents（定时任务）
-
-### 安装依赖
-
-```bash
-pip3 install requests beautifulsoup4
-```
-
-## 文件结构
-
-```
-brand-reputation-monitor/
-├── SKILL.md                 # Claude 技能文件
-├── README.md                # 本文档
-├── evals/                   # 测试用例
-│   └── evals.json
-└── scripts/                 # 监控脚本
-    ├── brand_reputation_monitor.py    # 主监控脚本
-    ├── manage.sh                        # 管理工具
-    └── com.brandmonitor.daily.plist    # 定时任务配置
-```
-
-## 故障排除
-
-### 脚本执行失败
-
-1. 检查网络连接
-2. 查看错误日志：`cat ~/brand-monitor-scripts/monitor.error.log`
-3. 手动测试：`cd ~/brand-monitor-scripts && python3 brand_reputation_monitor.py`
+## 🛠️ 故障排除
 
 ### 定时任务未运行
 
-1. 检查任务状态：`./manage.sh status`
-2. 查看日志：`./manage.sh logs`
-3. 重新安装：`./manage.sh uninstall && ./manage.sh install`
+1. 检查任务状态：
+   ```bash
+   ./manage.sh status
+   ```
 
-## 许可证
+2. 查看日志：
+   ```bash
+   ./manage.sh logs
+   ```
 
-MIT License
+3. 检查错误日志：
+   ```bash
+   cat ~/brand-monitor-scripts/monitor.error.log
+   ```
 
-## 贡献
+### 手动测试
 
-欢迎提交 Issue 和 Pull Request！
+如果定时任务有问题，可以手动运行测试：
 
-## 作者
+```bash
+cd ~/brand-monitor-scripts
+python3 brand_reputation_monitor.py
+```
 
-Created by maomao with Claude Code
+## 📝 注意事项
 
-## 更新日志
+1. **网络要求**：需要能够访问百度和搜狗微信搜索
+2. **报告保留**：建议定期清理旧报告
+3. **关键词维护**：定期更新监控关键词列表
+4. **负面词库**：根据实际情况调整负面词汇库
 
-### v1.0.0 (2026-03-14)
-- ✅ 初始版本发布
-- ✅ 支持百度搜索和微信搜一搜监控
-- ✅ 61个负面词汇库
-- ✅ 定时自动监控功能
-- ✅ 自动报告生成
+## 🔄 更新日志
+
+### 2026-03-14
+- ✅ 添加微信搜一搜监控
+- ✅ 支持定时任务（每天早上9点）
+- ✅ 完善负面词汇库
+- ✅ 生成结构化报告
+
+## 💡 使用建议
+
+1. **首次使用**：先手动运行几次，确认监控结果符合预期
+2. **定期检查**：建议每周查看一次监控报告
+3. **关键词调整**：根据品牌活动及时调整监控关键词
+4. **紧急响应**：如发现高风险负面信息，及时启动应急预案
+
+## 📞 支持
+
+如有问题或建议，请联系系统管理员。
