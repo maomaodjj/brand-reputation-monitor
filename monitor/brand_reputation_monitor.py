@@ -17,6 +17,9 @@ import subprocess
 
 # ==================== 配置 ====================
 
+# 绕过系统代理（本机 MonoProxy 等工具会设置系统代理，若其转发异常会导致所有请求失败）
+NO_PROXY = {'http': None, 'https': None}
+
 # 监控关键词
 MONITORED_KEYWORDS = ["盈米基金", "盈米", "且慢", "盈米启明星"]
 
@@ -117,12 +120,12 @@ def get_baidu_suggestions(keyword):
     """获取百度搜索下拉词建议"""
     try:
         # 使用百度建议API
-        suggest_url = f"http://suggestion.baidu.com/su?wd={urllib.parse.quote(keyword)}&cb=callback"
+        suggest_url = f"https://suggestion.baidu.com/su?wd={urllib.parse.quote(keyword)}&cb=callback"
         headers = {
             'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
         }
         
-        response = requests.get(suggest_url, headers=headers, timeout=10)
+        response = requests.get(suggest_url, headers=headers, timeout=10, proxies=NO_PROXY)
         
         # 解析JSONP响应
         if response.status_code == 200:
@@ -198,7 +201,7 @@ def search_baidu(keyword):
 
     try:
         print(f"  [百度] 正在搜索: {keyword}...")
-        response = requests.get(search_url, headers=headers, timeout=15)
+        response = requests.get(search_url, headers=headers, timeout=15, proxies=NO_PROXY)
         response.encoding = 'utf-8'
 
         if response.status_code != 200:
@@ -307,7 +310,7 @@ def search_wechat(keyword):
 
     try:
         print(f"  [微信] 正在搜索: {keyword}...")
-        response = requests.get(search_url, headers=headers, timeout=15)
+        response = requests.get(search_url, headers=headers, timeout=15, proxies=NO_PROXY)
         response.encoding = 'utf-8'
 
         if response.status_code != 200:
@@ -371,6 +374,320 @@ def search_wechat(keyword):
         return None
 
 # ==================== 报告生成 ====================
+
+def generate_html_report(keywords, baidu_data, wechat_data):
+    """生成HTML格式的品牌监控报告"""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    date_str = datetime.now().strftime("%Y%m%d")
+
+    # 读取CSS和JS文件
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    css_file = os.path.join(script_dir, "templates", "report_style.css")
+    js_file = os.path.join(script_dir, "templates", "report_interactions.js")
+
+    try:
+        with open(css_file, 'r', encoding='utf-8') as f:
+            css_content = f.read()
+    except:
+        css_content = ""  # 降级：使用内联样式
+
+    try:
+        with open(js_file, 'r', encoding='utf-8') as f:
+            js_content = f.read()
+    except:
+        js_content = ""  # 降级：无交互
+
+    # 辅助函数：HTML转义
+    def escape_html(text):
+        if not text:
+            return ""
+        text = text.replace('&', '&amp;')
+        text = text.replace('<', '&lt;')
+        text = text.replace('>', '&gt;')
+        text = text.replace('"', '&quot;')
+        text = text.replace("'", '&#x27;')
+        return text
+
+    # 辅助函数：获取风险等级CSS类
+    def get_risk_class(level):
+        mapping = {
+            "高风险": "risk-high",
+            "中风险": "risk-medium",
+            "低风险": "risk-low",
+            "无风险": "risk-none"
+        }
+        return mapping.get(level, "")
+
+    # 辅助函数：评估总体风险
+    def assess_overall_risk(baidu_data, wechat_data):
+        total_indicators = 0
+        for keyword in keywords:
+            if keyword in baidu_data:
+                data = baidu_data[keyword]
+                total_indicators += len(data["negative_results"])
+                total_indicators += len(data.get("suggestions", []))
+                total_indicators += sum(1 for r in data.get("related_searches", []) if r["negatives"])
+            if keyword in wechat_data:
+                total_indicators += len(wechat_data[keyword]["negative_results"])
+
+        if total_indicators >= 5:
+            return "高风险", "risk-high"
+        elif total_indicators >= 2:
+            return "中风险", "risk-medium"
+        elif total_indicators >= 1:
+            return "低风险", "risk-low"
+        else:
+            return "无风险", "risk-none"
+
+    # 开始构建HTML
+    html_parts = []
+
+    # HTML头部
+    html_parts.append('''<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>品牌监控报告 - ''' + date_str + '''</title>
+    <style>
+''' + css_content + '''
+    </style>
+</head>
+<body>
+    <header>
+        <h1>品牌监控报告</h1>
+        <p style="color: #6c757d; margin-bottom: 30px;">
+            <strong>生成时间:</strong> ''' + timestamp + ''' |
+            <strong>监控平台:</strong> 百度搜索、微信搜一搜 |
+            <strong>监控关键词:</strong> ''' + ', '.join(keywords) + '''
+        </p>
+    </header>
+
+    <!-- 目录导航 -->
+    <nav class="toc">
+        <div class="toc-title">📋 目录导航</div>
+        <div class="toc-list"></div>
+    </nav>
+
+    <main class="report-content">''')
+
+    # 概览部分
+    html_parts.append('''
+        <section class="overview">
+            <h2 id="section-overview">📊 负面信息概览</h2>
+    ''')
+
+    for keyword in keywords:
+        if keyword in baidu_data:
+            data = baidu_data[keyword]
+            negative_count = len(data["negative_results"])
+            suggestion_count = len(data.get("suggestions", []))
+            related_negative_count = sum(1 for r in data.get("related_searches", []) if r["negatives"])
+
+            total_negative_indicators = negative_count + suggestion_count + related_negative_count
+
+            if total_negative_indicators >= 5:
+                risk, risk_class = "高风险", "risk-high"
+            elif total_negative_indicators >= 2:
+                risk, risk_class = "中风险", "risk-medium"
+            elif total_negative_indicators >= 1:
+                risk, risk_class = "低风险", "risk-low"
+            else:
+                risk, risk_class = "无风险", "risk-none"
+
+            html_parts.append(f'''
+            <div class="brand-card">
+                <h3>{escape_html(keyword)} (百度)</h3>
+                <ul>
+                    <li>负面搜索结果: <strong>{negative_count}</strong> 条</li>
+                    <li>📉 下拉词负面: <strong>{suggestion_count}</strong> 条 ⚠️</li>
+                    <li>🔍 相关搜索负面: <strong>{related_negative_count}</strong> 条 ⚠️</li>
+                    <li>风险等级: <span class="{risk_class}">{risk}</span></li>
+                </ul>
+            </div>
+            ''')
+
+    html_parts.append('''
+        </section>
+    ''')
+
+    # 百度详细分析
+    html_parts.append('''
+        <section class="baidu-details">
+            <h2 id="section-baidu">百度搜索详细分析</h2>
+    ''')
+
+    for keyword in keywords:
+        if keyword not in baidu_data:
+            continue
+
+        data = baidu_data[keyword]
+        html_parts.append(f'''
+        <details class="brand-section">
+            <summary>{escape_html(keyword)}</summary>
+        ''')
+
+        # 下拉词负面分析
+        if data.get("suggestions"):
+            html_parts.append(f'''
+            <h3>📉 下拉词负面分析 ({len(data['suggestions'])} 条)</h3>
+            <p style="color: #6c757d; margin-bottom: 10px;">这是用户搜索时看到的联想词，直接影响品牌形象</p>
+            ''')
+            for item in data["suggestions"]:
+                risk_class = get_risk_class(item["risk_level"])
+                negatives_text = ', '.join([n['word'] for n in item['negatives']])
+                html_parts.append(f'''
+                <div class="negative-item">
+                    <h4>{escape_html(item['text'])}</h4>
+                    <ul>
+                        <li>风险等级: <span class="{risk_class}">{escape_html(item['risk_level'])}</span></li>
+                        <li>负面词: {escape_html(negatives_text)}</li>
+                    </ul>
+                </div>
+                ''')
+        else:
+            html_parts.append('''
+            <div class="no-risk">✅ 下拉词中未发现负面内容</div>
+            ''')
+
+        # 相关搜索负面分析
+        negative_related = [r for r in data.get("related_searches", []) if r["negatives"]]
+        if negative_related:
+            html_parts.append(f'''
+            <h3>🔍 相关搜索负面分析 ({len(negative_related)} 条)</h3>
+            <p style="color: #6c757d; margin-bottom: 10px;">这些是百度推荐的相关搜索，会影响用户认知</p>
+            ''')
+            for item in negative_related[:10]:
+                risk_class = get_risk_class(item["risk_level"])
+                negatives_text = ', '.join([n['word'] for n in item['negatives']])
+                html_parts.append(f'''
+                <div class="negative-item">
+                    <h4>{escape_html(item['text'])}</h4>
+                    <ul>
+                        <li>风险等级: <span class="{risk_class}">{escape_html(item['risk_level'])}</span></li>
+                        <li>负面词: {escape_html(negatives_text)}</li>
+                    </ul>
+                </div>
+                ''')
+
+        # 负面搜索结果
+        if data["negative_results"]:
+            html_parts.append(f'''
+            <h3>负面搜索结果 ({len(data['negative_results'])} 条)</h3>
+            ''')
+            for result in data["negative_results"][:15]:
+                risk_class = get_risk_class(result["risk_level"])
+                negatives_text = ', '.join([n['word'] for n in result['negatives']])
+                html_parts.append(f'''
+                <div class="negative-item">
+                    <h4>#{result['position']}: {escape_html(result['title'])}</h4>
+                    <ul>
+                        <li>风险等级: <span class="{risk_class}">{escape_html(result['risk_level'])}</span></li>
+                        <li>负面词汇: {escape_html(negatives_text)}</li>
+                    </ul>
+                    {f'<p><strong>摘要:</strong> {escape_html(result["summary"][:200])}...</p>' if result.get('summary') else ''}
+                    {f'<p><a href="{escape_html(result["link"])}" target="_blank">查看链接 →</a></p>' if result.get('link') else ''}
+                </div>
+                ''')
+        else:
+            html_parts.append('''
+            <div class="no-risk">✅ 未发现明显负面内容</div>
+            ''')
+
+        html_parts.append('''
+        </details>
+        ''')
+
+    html_parts.append('''
+        </section>
+    ''')
+
+    # 微信详细分析
+    html_parts.append('''
+        <section class="wechat-details">
+            <h2 id="section-wechat">微信搜一搜详细分析</h2>
+    ''')
+
+    for keyword in keywords:
+        if keyword not in wechat_data:
+            continue
+
+        data = wechat_data[keyword]
+        html_parts.append(f'''
+        <details class="brand-section">
+            <summary>{escape_html(keyword)} (微信)</summary>
+        ''')
+
+        if data["negative_results"]:
+            html_parts.append(f'''
+            <h3>负面文章 ({len(data['negative_results'])} 条)</h3>
+            ''')
+            for result in data["negative_results"][:15]:
+                risk_class = get_risk_class(result["risk_level"])
+                negatives_text = ', '.join([n['word'] for n in result['negatives']])
+                html_parts.append(f'''
+                <div class="negative-item">
+                    <h4>#{result['position']}: {escape_html(result['title'])}</h4>
+                    <ul>
+                        {f'<li><strong>公众号:</strong> {escape_html(result["account"])}</li>' if result.get('account') else ''}
+                        <li>风险等级: <span class="{risk_class}">{escape_html(result['risk_level'])}</span></li>
+                        <li>负面词汇: {escape_html(negatives_text)}</li>
+                    </ul>
+                    {f'<p><strong>摘要:</strong> {escape_html(result["summary"][:200])}...</p>' if result.get('summary') else ''}
+                    {f'<p><a href="{escape_html(result["link"])}" target="_blank">查看链接 →</a></p>' if result.get('link') else ''}
+                </div>
+                ''')
+        else:
+            html_parts.append('''
+            <div class="no-risk">✅ 未发现明显负面内容</div>
+            ''')
+
+        html_parts.append('''
+        </details>
+        ''')
+
+    html_parts.append('''
+        </section>
+    ''')
+
+    # 总体评估
+    total_baidu = sum(len(d.get("negative_results", [])) for d in baidu_data.values())
+    total_wechat = sum(len(d.get("negative_results", [])) for d in wechat_data.values())
+    total_suggestions = sum(len(d.get("suggestions", [])) for d in baidu_data.values())
+    total_related = sum(sum(1 for r in d.get("related_searches", []) if r["negatives"]) for d in baidu_data.values())
+
+    overall_risk, overall_risk_class = assess_overall_risk(baidu_data, wechat_data)
+
+    html_parts.append(f'''
+        <section class="summary-section">
+            <h2 id="section-summary">总体风险评估</h2>
+            <p style="font-size: 1.1em; margin-bottom: 20px;">
+                <strong>整体风险等级:</strong> <span class="{overall_risk_class}" style="font-size: 1.2em;">{overall_risk}</span>
+            </p>
+            <ul>
+                <li>百度负面结果: <strong>{total_baidu}</strong> 条</li>
+                <li>📉 下拉词负面: <strong>{total_suggestions}</strong> 条 ⚠️</li>
+                <li>🔍 相关搜索负面: <strong>{total_related}</strong> 条 ⚠️</li>
+                <li>微信负面文章: <strong>{total_wechat}</strong> 条</li>
+                <li><strong>总计:</strong> <strong>{total_baidu + total_wechat}</strong> 条</li>
+                <li><strong>下拉词+相关搜索:</strong> <strong>{total_suggestions + total_related}</strong> 条</li>
+            </ul>
+        </section>
+
+        <div class="footer">
+            <p>监控时间: {timestamp}</p>
+            <p>监控范围: 百度搜索前3页、微信搜一搜前2页</p>
+            <p>报告由品牌声誉监控系统自动生成 (v2.2)</p>
+        </div>
+    </main>
+
+    <script>
+''' + js_content + '''
+    </script>
+</body>
+</html>''')
+
+    return "\n".join(html_parts), date_str
 
 def generate_report(keywords, baidu_data, wechat_data):
     """生成品牌监控报告"""
@@ -688,14 +1005,26 @@ def main():
 
     # 生成报告
     print("📝 生成监控报告...")
-    report_content, date_str = generate_report(keywords, baidu_data, wechat_data)
 
-    # 保存报告
-    report_file = os.path.join(report_dir, f"品牌监控报告-{date_str}.md")
-    with open(report_file, 'w', encoding='utf-8') as f:
+    # 生成 Markdown 报告
+    report_content, date_str = generate_report(keywords, baidu_data, wechat_data)
+    report_file_md = os.path.join(report_dir, f"品牌监控报告-{date_str}.md")
+    with open(report_file_md, 'w', encoding='utf-8') as f:
         f.write(report_content)
 
-    print(f"✅ 报告已保存到: {report_file}")
+    # 生成 HTML 报告
+    html_content, _ = generate_html_report(keywords, baidu_data, wechat_data)
+    if html_content:
+        report_file_html = os.path.join(report_dir, f"品牌监控报告-{date_str}.html")
+        with open(report_file_html, 'w', encoding='utf-8') as f:
+            f.write(html_content)
+        print(f"✅ 报告已保存:")
+        print(f"   - Markdown: {report_file_md}")
+        print(f"   - HTML:     {report_file_html}")
+    else:
+        print(f"✅ Markdown 报告已保存: {report_file_md}")
+        print(f"⚠️  HTML 报告生成失败，请检查配置")
+
     print()
 
     # 显示摘要

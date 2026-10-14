@@ -19,7 +19,7 @@ show_help() {
     echo "用法: ./manage.sh [命令]"
     echo ""
     echo "命令:"
-    echo "  install    安装定时任务（每天早上9点执行）"
+    echo "  install    安装定时任务（周一至周五早上10点执行）"
     echo "  uninstall  卸载定时任务"
     echo "  start      立即启动一次监控"
     echo "  status     查看定时任务状态"
@@ -55,7 +55,7 @@ install_task() {
     if [ $? -eq 0 ]; then
         echo -e "${GREEN}✅ 定时任务安装成功！${NC}"
         echo ""
-        echo "定时任务将在每天早上 9:00 自动运行"
+        echo "定时任务将在每周一至周五早上 10:00 自动运行"
         echo "报告将保存到: ~/Desktop/品牌监控报告/"
         echo ""
         echo "使用 './manage.sh status' 查看状态"
@@ -110,7 +110,7 @@ show_status() {
         fi
 
         echo ""
-        echo "定时设置: 每天早上 9:00"
+        echo "定时设置: 周一至周五早上 10:00"
         echo "脚本位置: $SCRIPT_DIR/brand_reputation_monitor.py"
         echo "报告位置: ~/Desktop/品牌监控报告/"
         echo ""
